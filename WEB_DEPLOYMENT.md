@@ -54,19 +54,29 @@ Documentação do Render sobre serviços web e variáveis privadas:
 
 ## 6. Voz brasileira do JARVIS
 
-A branch usa o Gemini 3.8 Flash TTS pela mesma variável privada `GEMINI_API_KEY`; não é necessário colocar outra chave no navegador nem instalar um programa no computador.
+A voz avançada usa o **Gemini 3.8 Flash TTS (Vertex AI)**, com a voz predefinida `Algenib`. O Google descreve essa voz como rouca; a direção de fala do JARVIS pede português brasileiro natural, registro mais grave, dicção clara, ritmo moderado e tom calmo/confiante. É uma voz sintética original, não uma cópia da voz de um ator.
 
-- Voz predefinida: `Algenib` (masculina, timbre descrito pelo Google como gravelly).
-- Idioma: detectado a partir da fala em português brasileiro.
-- Direção de fala: calma, segura, clara e com pausas naturais.
-- O browser bridge chama `POST /api/speech`; o áudio WAV é sintetizado no servidor e enviado ao navegador.
-- Se a síntese cloud falhar ou o navegador bloquear a reprodução do áudio, o app tenta uma voz pt-BR que já esteja disponível no navegador.
+A síntese é executada no servidor pelo endpoint oficial Vertex AI `generateContent`; o navegador recebe apenas o WAV. O modelo não aceita a API Interactions. A chave `GEMINI_API_KEY` do chat de texto não autentica o Gemini 3.8 Flash TTS: o TTS usa uma conta de serviço do Google Cloud com credenciais privadas.
 
-Teste oficial de vozes: https://aistudio.google.com/generate-speech
-Guia oficial Gemini TTS: https://ai.google.dev/gemini-api/docs/speech-generation
+### Configuração necessária na nuvem
 
-A voz é uma persona sintética original com estilo de assistente tecnológico; não é uma cópia da voz do ator dos filmes. O modelo identifica automaticamente o idioma e o Gemini 3.8 Flash TTS oferece suporte a português brasileiro.
+1. Use um projeto Google Cloud cujo titular/administrador possa configurar faturamento e acesso.
+2. Ative a **Vertex AI API** (`aiplatform.googleapis.com`) no projeto e confirme que o faturamento está configurado.
+3. Crie uma conta de serviço dedicada ao JARVIS e conceda somente o papel **Vertex AI User** (`roles/aiplatform.user`) para esse projeto.
+4. Gere a chave JSON dessa conta de serviço e mantenha o arquivo em local seguro.
+5. No painel privado do Render, adicione o conteúdo JSON inteiro como `GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON`. O servidor obtém o ID do projeto do próprio JSON; `GOOGLE_CLOUD_PROJECT_ID` é opcional para sobrescrever.
+6. Não envie esse JSON pelo chat, não o coloque em arquivos públicos e não faça commit dele no GitHub.
 
-### Uso e custos
+A branch já declara `GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON` como variável privada no Blueprint. O endpoint `/api/speech` usa OAuth de curta duração e o escopo `cloud-platform`; a credencial nunca vai para o navegador. Se a conta de serviço não estiver configurada ou não tiver acesso, o JARVIS usa a voz pt-BR disponível no próprio navegador como alternativa.
 
-A tabela oficial do Gemini Developer API lista o Gemini 3.8 Flash TTS com uma camada gratuita sujeita a limites e preço por uso no nível pago. Na tabela consultada em 22 de dezembro de 2026, a saída de áudio custa US$ 9 por milhão de tokens até 31 de dezembro de 2026 e US$ 18 por milhão de tokens a partir de 1º de janeiro de 2027. Confira a tabela atual e os limites da sua chave antes de uso frequente: https://ai.google.dev/gemini-api/docs/pricing.
+Documentação oficial:
+- [Gemini 3.8 Flash TTS: modelo, voz Algenib e API GenerateContent](https://docs.cloud.google.com/gemini/platform/models/gemini/3-8-flash-tts)
+- [Gerar fala com Gemini TTS: exemplos REST, WAV e autenticação](https://docs.cloud.google.com/gemini/platform/models/text-to-speech?hl=pt)
+- [Ativar APIs e atribuir o papel Vertex AI User à conta de serviço](https://docs.cloud.google.com/workflows/docs/tutorials/use-vertex-ai-models?hl=pt)
+
+### Custos
+
+**O Gemini 3.8 Flash TTS é um recurso cobrado, sem limite gratuito listado na tabela de preços consultada.** A tabela atual indica US$ 9 por milhão de tokens de áudio até 31 de dezembro de 2026 e US$ 18 por milhão a partir de 1º de janeiro de 2027, além do custo de entrada de texto. O faturamento, as cotas e os alertas devem ser configurados pelo titular/administrador do projeto antes de habilitar a voz avançada. Consulte os valores atuais antes de usar: [preços oficiais de Gemini TTS](https://cloud.google.com/text-to-speech/pricing).
+
+Sem a credencial privada do Google Cloud, o aplicativo ainda consegue falar usando uma voz pt-BR instalada/disponível no navegador; a voz Algenib de alta qualidade só fica ativa depois da configuração do Vertex AI.
+
