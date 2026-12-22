@@ -47,17 +47,26 @@ test("deployment instructions explain cloud-only launch and no local installatio
 });
 
 
-test("Brazilian JARVIS voice uses the server-side Gemini TTS route", async () => {
+test("Brazilian JARVIS voice uses authenticated Vertex AI GenerateContent", async () => {
   const backend = await read("web-server.js");
   const bridge = await read("docs/jarvis-web.js");
+  const blueprint = await read("render.yaml");
+  const html = await read("public/index.html");
   assert.match(backend, /app\.post\("\/api\/speech"/);
-  assert.match(backend, /generativelanguage\.googleapis\.com\/v1beta\/interactions/);
-  assert.match(backend, /gemini-3\.8-flash-tts/);
+  assert.match(backend, /aiplatform\.googleapis\.com\/v1\/projects/);
+  assert.match(backend, /gemini-3\.8-flash-tts:generateContent/);
+  assert.match(backend, /Authorization": "Bearer "/);
+  assert.match(backend, /GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON/);
+  assert.match(backend, /createSign\("RSA-SHA256"\)/);
   assert.match(backend, /voice: "Algenib"/);
-  assert.match(backend, /x-goog-api-key/);
-  assert.match(backend, /Content-Type", "audio\/wav"/);
+  assert.match(backend, /responseModalities: \["AUDIO"\]/);
+  assert.match(backend, /inlineData\?\.data/);
+  assert.doesNotMatch(backend, /generativelanguage\.googleapis\.com\/v1beta\/interactions/);
+  assert.match(blueprint, /key: GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON\s+sync: false/);
   assert.match(bridge, /API_BASE \+ "\/api\/speech"/);
   assert.match(bridge, /credentials: "include"/);
   assert.match(bridge, /pt-BR/);
   assert.match(bridge, /__jarvisCloudVoiceStop/);
+  assert.match(html, /current\.lang = "pt-BR"/);
+  assert.match(html, /u\.lang\s+= "pt-BR"/);
 });
