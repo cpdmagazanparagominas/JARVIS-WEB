@@ -9,7 +9,7 @@ Esta branch prepara o JARVIS original para funcionar por um único endereço HTT
 3. Selecione o repositório `cpdmagazanparagominas/JARVIS-WEB`.
 4. Selecione a branch `jarvis-ajustes-nuvem`.
 5. Use `render.yaml` como Blueprint Path.
-6. Revise o serviço `jarvis-nossa-ia` e inicie o deploy.
+6. Revise o serviço `jarvis-nossa-ia` e inicie o deploy. Antes de iniciar o servidor, o Render executa `npm ci`, `npm test` e verificações de sintaxe; se algum teste falhar, a publicação é interrompida.
 
 Documentação oficial: https://render.com/docs/infrastructure-as-code
 
