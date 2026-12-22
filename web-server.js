@@ -211,7 +211,7 @@ app.use("/api", (req, res, next) => {
 });
 
 app.get("/api/status", (_req, res) => {
-  res.json({ online: true, name: "JARVIS", mode: "web-ai", voice: "browser", model: JARVIS_MODEL, fallbackModel: JARVIS_FALLBACK_MODEL, aiConfigured: Boolean(process.env.GEMINI_API_KEY), authRequired: true, bharatCodeConfigured: Boolean(process.env.BHARATCODE_API_KEY), activeAiRequests, maxActiveAiRequests: MAX_ACTIVE_AI_REQUESTS });
+  res.json({ online: true, name: "JARVIS", mode: "web-ai", voice: "browser", model: JARVIS_MODEL, fallbackModel: JARVIS_FALLBACK_MODEL, aiConfigured: Boolean(process.env.GEMINI_API_KEY), authRequired: true, speechConfigured: Boolean(process.env.GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON), bharatCodeConfigured: Boolean(process.env.BHARATCODE_API_KEY), activeAiRequests, maxActiveAiRequests: MAX_ACTIVE_AI_REQUESTS });
 });
 
 const BHARATCODE_BASE_URL = "https://bharatcode.ai/api/model/v1";
