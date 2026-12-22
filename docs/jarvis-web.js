@@ -3,7 +3,7 @@
    No API keys or secrets are stored in this file. */
 (() => {
   const isHostedOnRender = location.hostname.endsWith(".onrender.com");
-  let API_BASE = (new URLSearchParams(location.search).get("api") || localStorage.getItem("jarvisApiBase") || (isHostedOnRender ? location.origin : "https://jarvis-web-ai-eov6.onrender.com")).replace(/\/+$/, "");
+  let API_BASE = (new URLSearchParams(location.search).get("api") || (isHostedOnRender ? location.origin : (localStorage.getItem("jarvisApiBase") || "https://jarvis-web-ai-eov6.onrender.com"))).replace(/\/+$/, "");
   const originalFetch = window.fetch.bind(window);
 
   // Visible diagnostics and replies: useful on mobile where speech may be silent.
