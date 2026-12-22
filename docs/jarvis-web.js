@@ -96,38 +96,114 @@
   }
   let lastSpokenText = "";
   let lastSpokenAt = 0;
-  function applyJarvisVoice(text) {
+  let activeSpeechRequest = 0;
+  let cloudSpeechAudio = null;
+  let cloudSpeechUrl = "";
+
+  function cancelCurrentCloudSpeech() {
+    try {
+      if (cloudSpeechAudio) {
+        cloudSpeechAudio.pause();
+        cloudSpeechAudio.removeAttribute("src");
+        cloudSpeechAudio.load();
+      }
+    } catch (_) {}
+    cloudSpeechAudio = null;
+    if (cloudSpeechUrl) {
+      try { URL.revokeObjectURL(cloudSpeechUrl); } catch (_) {}
+      cloudSpeechUrl = "";
+    }
+  }
+
+  function speakBrazilianFallback(text, requestId) {
+    if (requestId !== activeSpeechRequest || window.__jarvisVoiceStop) return false;
     if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return false;
+
+    const voices = window.speechSynthesis.getVoices().filter(v => /^pt[-_]BR(?:$|[-_])/i.test(v.lang || ""));
+    const maleHints = /antonio|donato|fabio|humberto|julio|nicolau|valerio|male|daniel|david/i;
+    const preferred = voices.find(v => maleHints.test(v.name)) || voices[0] || null;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "pt-BR";
+    if (preferred) utterance.voice = preferred;
+    utterance.rate = 0.92;
+    utterance.pitch = 0.84;
+    utterance.volume = 1;
+    window.speechSynthesis.cancel();
+
+    if (!preferred && voices.length === 0) {
+      window.speechSynthesis.onvoiceschanged = () => {
+        window.speechSynthesis.onvoiceschanged = null;
+        if (requestId === activeSpeechRequest && !window.__jarvisVoiceStop) {
+          const loaded = window.speechSynthesis.getVoices().filter(v => /^pt[-_]BR(?:$|[-_])/i.test(v.lang || ""));
+          const male = loaded.find(v => maleHints.test(v.name)) || loaded[0];
+          if (male) utterance.voice = male;
+          window.speechSynthesis.speak(utterance);
+        }
+      };
+      return true;
+    }
+
+    window.speechSynthesis.speak(utterance);
+    return true;
+  }
+
+  async function applyJarvisVoice(text) {
     const spokenText = String(text || "").trim();
     if (!spokenText) return false;
-    // The original HUD also calls speak() after receiving the same response.
-    // Deduplicate that second call so iOS does not cancel speech just as it starts.
+
+    // The original HUD calls speak() after the bridge has already handled the reply.
+    // Deduplicate that second call so it does not restart the same audio.
     const now = Date.now();
     if (spokenText === lastSpokenText && now - lastSpokenAt < 2500) return true;
     lastSpokenText = spokenText;
     lastSpokenAt = now;
     if (window.__jarvisVoiceStop) return false;
-    const utterance = new SpeechSynthesisUtterance(spokenText);
-    const voice = findJarvisVoice();
-    if (voice) { utterance.voice = voice; utterance.lang = voice.lang || "en-US"; }
-    else utterance.lang = "en-US";
-    const profile = getSelectedVoiceProfile();
-    utterance.rate = Math.min(1.15, Math.max(0.65, profile ? profile.rate : getVoiceRate()));
-    utterance.pitch = Math.min(1.2, Math.max(0.5, profile ? profile.pitch : getVoicePitch()));
-    utterance.volume = 1;
-    // Retry once voices finish loading; some mobile browsers initially return none.
-    if (!voice && window.speechSynthesis.getVoices().length === 0) {
-      window.speechSynthesis.onvoiceschanged = () => {
-        window.speechSynthesis.onvoiceschanged = null;
-        if (!window.__jarvisVoiceStop) window.speechSynthesis.speak(utterance);
+
+    const requestId = ++activeSpeechRequest;
+    cancelCurrentCloudSpeech();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+
+    try {
+      const response = await originalFetch(API_BASE + "/api/speech", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: spokenText })
+      });
+      if (!response.ok) {
+        const detail = await response.json().catch(() => ({}));
+        throw new Error(detail.message || "Cloud TTS unavailable (HTTP " + response.status + ").");
+      }
+
+      const blob = await response.blob();
+      if (!blob.size) throw new Error("Cloud TTS returned an empty audio file.");
+      if (requestId !== activeSpeechRequest || window.__jarvisVoiceStop) return false;
+
+      cloudSpeechUrl = URL.createObjectURL(blob);
+      cloudSpeechAudio = new Audio(cloudSpeechUrl);
+      const audio = cloudSpeechAudio;
+      const cleanup = () => {
+        if (cloudSpeechAudio === audio) cloudSpeechAudio = null;
+        if (cloudSpeechUrl) {
+          try { URL.revokeObjectURL(cloudSpeechUrl); } catch (_) {}
+          cloudSpeechUrl = "";
+        }
       };
-      window.speechSynthesis.cancel();
+      audio.addEventListener("ended", cleanup, { once: true });
+      audio.addEventListener("error", cleanup, { once: true });
+      await audio.play();
       return true;
+    } catch (error) {
+      console.warn("[JARVIS VOICE] Brazilian cloud voice unavailable; using browser fallback.", error?.message || error);
+      return speakBrazilianFallback(spokenText, requestId);
     }
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-    return true;
   }
+
+  window.__jarvisCloudVoiceStop = () => {
+    activeSpeechRequest += 1;
+    cancelCurrentCloudSpeech();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  };
   // The original HUD's sendCommand() calls speak(reply). Replace its browser
   // speech function so all AI replies use the chosen JARVIS voice consistently.
   const installJarvisVoice = () => {
