@@ -1,62 +1,62 @@
-# JARVIS-WEB Initial Security Review
+# JARVIS-WEB Security Review — Cloud Branch
 
-**Scope:** Static review of selected source/configuration files. This is not a penetration test, dependency audit, or certification. Findings below describe observable implementation details and recommended next steps.
+**Scope:** Static review of the hosted branch `jarvis-ajustes-nuvem`. This is not a penetration test, a full dependency audit, or a certification. Live-provider and browser tests still require a deployed service and private credentials.
 
-## High-priority findings
+## Hosted backend protections added
 
-### 1. Local backend executes operating-system commands
+### 1. Private application access
 
-**Evidence:** `server.js` imports `exec` from Node's `child_process` and defines a helper that executes a command string through a shell.
+The hosted service now requires `JARVIS_ACCESS_PASSWORD` with at least 16 characters. It exposes login, logout, and session-status routes. Successful login issues an opaque server-side session token in a cookie marked `HttpOnly`, `Secure`, and `SameSite=Lax`, with a 12-hour lifetime.
 
-**Risk:** Any command route that allows untrusted input to reach that helper could permit unintended local command execution. The exact risk depends on the complete command mapping and input validation. Do not expose the local server to the public internet or bind it to a public interface without a dedicated security review.
+The API command routes reject requests without a valid session. The status and login routes remain reachable so the browser can display and submit the login screen. The Gmail OAuth callback remains reachable for the provider redirect flow.
 
-**Recommended action:** Keep the local backend bound to loopback for local-only use; review every call site of the command helper; use a strict allowlist of fixed commands/arguments; avoid interpolating user text into shell strings; require user confirmation for impactful actions; add tests for rejected inputs. No change to the local backend was made in this documentation pass because changing command behavior without a complete regression test could break JARVIS.
+Sessions are kept in process memory. A service restart or redeploy invalidates existing sessions; the user must sign in again. This design is suitable for a first private deployment, not a multi-instance persistent identity system.
 
-### 2. Hosted backend allows requests with no Origin header
+### 2. Provider credentials
 
-**Evidence:** `web-server.js` only rejects requests when an Origin header exists and is not in the allowlist. Requests without an Origin header are allowed.
+`GEMINI_API_KEY` and `JARVIS_ACCESS_PASSWORD` are configured as private Render environment variables with `sync: false`. Neither value belongs in frontend JavaScript, a URL, a committed YAML file, screenshots, or Git history.
 
-**Risk:** Origin/CORS checks are browser controls, not authentication. A non-browser client can omit the header. The current hosted chat route can consume the server's Gemini quota if it is reachable and configured.
+A repository code search of the current branch found no matches for common Gemini API-key and OpenRouter-key prefixes. This does not scan every commit in repository history or external logs. If a credential was ever committed or shared, rotate it with its provider.
 
-**Recommended action:** Treat this endpoint as public. Configure provider quotas and alerts, monitor usage, consider authenticated access or a gateway-level limit, and validate proxy/IP behavior before relying on per-IP limits. Do not claim that CORS alone prevents abuse.
+### 3. Request limits and input validation
 
-### 3. In-memory rate limiting is limited
+The hosted backend keeps a 16 KB JSON body limit, 4,000-character command limit, 20-request-per-minute per-process limiter, and an eight-request concurrency cap for AI calls. It adds request IDs and avoids returning raw provider error details to the browser.
 
-**Evidence:** The hosted service tracks request counts in a process-local Map with a 20-request-per-minute limit.
+The current rate limiter is process-local: it resets on restart and does not coordinate multiple service instances. Configure provider quota limits and usage alerts; consider a shared gateway/rate-limit store before broad public access.
 
-**Risk:** State resets on restart and is not shared across multiple instances. The map's entries may also accumulate for many unique client IPs until their windows are revisited.
+### 4. CORS and origin handling
 
-**Recommended action:** For public use, prefer a trusted gateway or shared rate-limit store, add bounded cleanup, and test behavior behind the hosting provider's proxy. Monitor abuse and provider spending.
+The service checks browser Origin headers against the configured allowlist and the Render-provided external URL. Requests with no Origin header are still allowed through the CORS layer, so CORS is not authentication. The application session is the access control for API routes.
 
-## Additional observations
+## Existing local-backend warning
 
-### 4. Hosted/local capabilities differ
+### 5. Local command execution remains separate
 
-The hosted backend's system instruction states it cannot access a visitor's device, run commands, open apps, or inspect files. Its timer endpoint returns an empty list, and its voice endpoint describes browser-side recognition. The product page and competition demo should make these limits clear.
+The original `server.js` imports shell execution functionality for local-machine features. It is not used by the hosted deployment, which starts `web-server.js`. Do not expose the local backend to the public internet or change its bind address without a separate threat review and command allowlist.
 
-### 5. Secret handling
+The hosted web version does not run commands on a visitor's computer, open their local apps, or inspect local files.
 
-The current source reviewed here did not contain an obvious API-key-shaped literal in the selected files. That does not prove the repository history, every file, GitHub Actions logs, or screenshots are free of secrets. Keep credentials in private environment variables, use a secret scanner, and rotate any key that may have been exposed. Do not put keys in query parameters, frontend bundles, or public commits.
+## Remaining limitations and verification
 
-### 6. Dependencies and test coverage
+### 6. Browser permissions and privacy
 
-The package manifest's test script is a placeholder that exits with an error, and no end-to-end test suite was verified in this review. The Pages workflow has JavaScript syntax checks and project-specific assertions, but syntax checks do not test permissions, API calls, browser interactions, or device integrations.
+Camera, microphone, and notifications depend on explicit browser permissions and browser compatibility. Use those features only when needed and review permission prompts.
 
-**Recommended action:** Add a non-destructive automated test suite incrementally, pin and audit dependencies, and use a staging deployment for integration checks. Keep each new test independent of secrets and live paid API calls.
+### 7. Tests
 
-### 7. Browser permissions and privacy
+The cloud branch adds regression tests for access control, the original HUD asset loading, same-origin API selection, private Render settings, and deployment documentation. The Render build command runs `npm ci`, `npm test`, and JavaScript syntax checks before starting the service.
 
-Camera, microphone, notifications, and related browser capabilities require user permission and vary by browser/platform. The demo should explain when permissions are needed, avoid recording or transmitting data unexpectedly, and never use real private messages or credentials in recordings.
+Passing these tests does not prove the live Gemini key works. After deployment, test a login, a normal AI prompt, an incorrect password, and a direct unauthenticated API request. Confirm that a valid key has model access and available quota.
 
-## Remediation order
+### 8. Optional integrations
 
-1. Keep the local command-executing backend private and review all shell-command call sites.
-2. Configure API quotas and monitoring for the hosted AI endpoint; add stronger abuse controls before broad public promotion.
-3. Add automated tests for backend input validation, errors, rate limiting, and frontend-to-backend behavior.
-4. Run a dependency and secret-history scan.
-5. Perform a browser/device regression test for the exact hackathon demo.
-6. Update the public demo claims only after each behavior is verified.
+Gmail and BharatCode remain optional integrations. They require separate credentials and provider setup; the Gemini configuration alone does not activate them.
 
-## Changes made during this review
+## Deployment checklist
 
-This file records findings and recommendations only. No application runtime code, API configuration, deployment configuration, or module file was changed as part of this security review.
+1. Set a private `GEMINI_API_KEY` in the Render dashboard.
+2. Set a unique `JARVIS_ACCESS_PASSWORD` with at least 16 characters.
+3. Keep the app on HTTPS and enable provider quota monitoring.
+4. Confirm the Render build passes all tests and syntax checks.
+5. Verify login, chat, logout/re-login, and unauthorized API rejection.
+6. Review provider logs and costs before sharing the address with others.
