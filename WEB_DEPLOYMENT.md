@@ -50,3 +50,23 @@ O serviço está ligado à branch `jarvis-ajustes-nuvem`. Com o auto-deploy ativ
 Documentação do Render sobre serviços web e variáveis privadas:
 - https://render.com/docs/web-services
 - https://render.com/docs/configure-environment-variables
+
+
+## 6. Voz brasileira do JARVIS
+
+A branch usa o Gemini 3.8 Flash TTS pela mesma variável privada `GEMINI_API_KEY`; não é necessário colocar outra chave no navegador nem instalar um programa no computador.
+
+- Voz predefinida: `Algenib` (masculina, timbre descrito pelo Google como gravelly).
+- Idioma: detectado a partir da fala em português brasileiro.
+- Direção de fala: calma, segura, clara e com pausas naturais.
+- O browser bridge chama `POST /api/speech`; o áudio WAV é sintetizado no servidor e enviado ao navegador.
+- Se a síntese cloud falhar ou o navegador bloquear a reprodução do áudio, o app tenta uma voz pt-BR que já esteja disponível no navegador.
+
+Teste oficial de vozes: https://aistudio.google.com/generate-speech
+Guia oficial Gemini TTS: https://ai.google.dev/gemini-api/docs/speech-generation
+
+A voz é uma persona sintética original com estilo de assistente tecnológico; não é uma cópia da voz do ator dos filmes. O modelo identifica automaticamente o idioma e o Gemini 3.8 Flash TTS oferece suporte a português brasileiro.
+
+### Uso e custos
+
+A tabela oficial do Gemini Developer API lista o Gemini 3.8 Flash TTS com uma camada gratuita sujeita a limites e preço por uso no nível pago. Na tabela consultada em 22 de dezembro de 2026, a saída de áudio custa US$ 9 por milhão de tokens até 31 de dezembro de 2026 e US$ 18 por milhão de tokens a partir de 1º de janeiro de 2027. Confira a tabela atual e os limites da sua chave antes de uso frequente: https://ai.google.dev/gemini-api/docs/pricing.
