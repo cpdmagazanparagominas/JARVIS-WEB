@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
 
 <meta charset="UTF-8">
@@ -10,13 +10,13 @@
              maximum-scale=1.0, user-scalable=no"
 >
 
-<title>JARVIS — Advanced Personal AI</title>
+<title>JARVIS — Nossa Inteligência Artificial</title>
 
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#010b18">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="JARVIS">
+<meta name="apple-mobile-web-app-title" content="JARVIS">\n<meta name="description" content="JARVIS — assistente de inteligência artificial pela nuvem.">
 
 <style>
 
@@ -3282,14 +3282,14 @@ function speak(text) {
   window.speechSynthesis.cancel();
 
   const u = new SpeechSynthesisUtterance(text);
-  u.lang  = "en-US";
-  u.rate  = 0.95;
-  u.pitch = 0.95;
+  u.lang  = "pt-BR";
+  u.rate  = 0.92;
+  u.pitch = 0.84;
 
   const voices = speechSynthesis.getVoices();
-  const preferred = voices.find(v =>
-    /daniel|david|mark|google us english|microsoft david|sam/i.test(v.name)
-  ) || voices.find(v => v.lang.startsWith("en"));
+  const brazilianVoices = voices.filter(v => /^pt[-_]BR(?:$|[-_])/i.test(v.lang || ""));
+  const maleHints = /antonio|antônio|donato|fabio|fábio|humberto|julio|júlio|nicolau|valerio|valério|male|daniel|david/i;
+  const preferred = brazilianVoices.find(v => maleHints.test(v.name)) || brazilianVoices[0];
 
   if (preferred) u.voice = preferred;
 
@@ -3377,7 +3377,7 @@ voiceButton.addEventListener("click", () => {
     commandInput.placeholder = "Tap here and use your keyboard microphone to dictate a command";
     commandInput.focus();
     setState("keyboard dictation available");
-    speak("Voice recognition is not available in this browser. Tap the microphone on your keyboard, dictate your command, then send it.");
+    speak("O reconhecimento de voz não está disponível neste navegador. Use o microfone do teclado para ditar sua mensagem.");
     return;
   }
 
@@ -3403,7 +3403,7 @@ voiceButton.addEventListener("click", () => {
     recognition = current;
     current.continuous = false;
     current.interimResults = false;
-    current.lang = "en-IN";
+    current.lang = "pt-BR";
     current.maxAlternatives = 5;
     current.onstart = () => {
       if (session === coreVoiceSession) setState("listening");
@@ -3430,7 +3430,7 @@ voiceButton.addEventListener("click", () => {
         if (transcript) await sendCommand(transcript);
         else {
           setState("idle");
-          speak("I didn't catch that. Please try again.");
+          speak("Não consegui entender. Pode repetir, por favor?");
         }
       } finally {
         finishSession();
@@ -3441,11 +3441,11 @@ voiceButton.addEventListener("click", () => {
       console.warn("[JARVIS VOICE]", event.error);
       setState("idle");
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        speak("Microphone permission is required. Please allow microphone access in your browser settings.");
+        speak("Preciso de permissão para usar o microfone. Autorize o acesso nas configurações do navegador.");
       } else if (event.error === "no-speech") {
-        speak("I didn't hear anything. Tap the core and try again.");
+        speak("Não ouvi nada. Toque no núcleo e tente novamente.");
       } else {
-        speak("The microphone could not start. Please tap the core and try again.");
+        speak("Não consegui iniciar o microfone. Toque no núcleo e tente novamente.");
       }
       finishSession();
     };
@@ -3464,7 +3464,7 @@ voiceButton.addEventListener("click", () => {
     setState("idle");
     speak(error?.name === "NotAllowedError"
       ? "Microphone permission is required."
-      : "The microphone could not start. Please tap the core and try again.");
+      : "Não consegui iniciar o microfone. Toque no núcleo e tente novamente.");
     finishSession();
   }
 });
