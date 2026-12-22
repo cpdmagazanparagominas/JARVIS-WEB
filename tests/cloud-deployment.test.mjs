@@ -39,7 +39,8 @@ test("Render Blueprint targets our JARVIS branch and keeps secrets private", asy
 
 test("deployment instructions explain cloud-only launch and no local installation", async () => {
   const guide = await read("WEB_DEPLOYMENT.md");
-  assert.match(guide, /New \u2192 Blueprint/);
+  assert.match(guide, /Configurar o JARVIS no Render/);
+  assert.match(guide, /dashboard\.render\.com\/blueprint\/new/);
   assert.match(guide, /JARVIS_ACCESS_PASSWORD/);
   assert.match(guide, /GEMINI_API_KEY/);
   assert.match(guide, /não precisa instalar|não precisa instalar/i);
