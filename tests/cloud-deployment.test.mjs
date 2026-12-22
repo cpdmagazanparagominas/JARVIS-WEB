@@ -62,7 +62,9 @@ test("Brazilian JARVIS voice uses authenticated Vertex AI GenerateContent", asyn
   assert.match(backend, /responseModalities: \["AUDIO"\]/);
   assert.match(backend, /inlineData\?\.data/);
   assert.doesNotMatch(backend, /generativelanguage\.googleapis\.com\/v1beta\/interactions/);
-  assert.match(blueprint, /key: GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON\s+sync: false/);
+  assert.match(backend, /GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON/);
+  assert.match(await read("WEB_DEPLOYMENT.md"), /GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON/);
+  assert.doesNotMatch(blueprint, /key: GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON/);
   assert.match(bridge, /API_BASE \+ "\/api\/speech"/);
   assert.match(bridge, /credentials: "include"/);
   assert.match(bridge, /pt-BR/);
