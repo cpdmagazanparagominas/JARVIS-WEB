@@ -45,3 +45,19 @@ test("deployment instructions explain cloud-only launch and no local installatio
   assert.match(guide, /não precisa instalar|não precisa instalar/i);
   assert.match(guide, /jarvis-ajustes-nuvem/);
 });
+
+
+test("Brazilian JARVIS voice uses the server-side Gemini TTS route", async () => {
+  const backend = await read("web-server.js");
+  const bridge = await read("docs/jarvis-web.js");
+  assert.match(backend, /app\.post\("\/api\/speech"/);
+  assert.match(backend, /generativelanguage\.googleapis\.com\/v1beta\/interactions/);
+  assert.match(backend, /gemini-3\.8-flash-tts/);
+  assert.match(backend, /voice: "Algenib"/);
+  assert.match(backend, /x-goog-api-key/);
+  assert.match(backend, /Content-Type", "audio\/wav"/);
+  assert.match(bridge, /API_BASE \+ "\/api\/speech"/);
+  assert.match(bridge, /credentials: "include"/);
+  assert.match(bridge, /pt-BR/);
+  assert.match(bridge, /__jarvisCloudVoiceStop/);
+});
