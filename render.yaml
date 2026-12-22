@@ -1,8 +1,8 @@
 services:
   - type: web
-    name: jarvis-web-ai
+    name: jarvis-nossa-ia
     runtime: node
-    branch: main
+    branch: jarvis-ajustes-nuvem
     autoDeploy: true
     plan: free
     buildCommand: npm install
@@ -11,17 +11,13 @@ services:
     envVars:
       - key: GEMINI_API_KEY
         sync: false
-      - key: BHARATCODE_API_KEY
+      - key: JARVIS_ACCESS_PASSWORD
         sync: false
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: GOOGLE_CLIENT_SECRET
-        sync: false
-      - key: GOOGLE_REDIRECT_URI
-        sync: false
-      - key: GMAIL_FRONTEND_URL
-        value: https://anuveytq-sys.github.io/JARVIS-WEB/
-      - key: ALLOWED_ORIGIN
-        value: https://anuveytq-sys.github.io
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.8-flash
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.5-flash-lite
+      - key: ALLOWED_ORIGIN
+        value: https://jarvis-nossa-ia.onrender.com
+      - key: GMAIL_FRONTEND_URL
+        value: https://jarvis-nossa-ia.onrender.com/
