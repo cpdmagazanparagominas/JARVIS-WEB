@@ -2,6 +2,7 @@ import express from "express";
 import { GoogleGenAI } from "@google/genai";
 import { randomUUID } from "node:crypto";
 import { registerGmailRoutes } from "./gmail-server.js";
+import { requestOpenRouter } from "./ai-provider.js";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -12,6 +13,7 @@ const ALLOWED_ORIGINS = new Set([
 const MAX_REQUESTS_PER_MINUTE = 20;
 const requestCounts = new Map();
 const JARVIS_MODEL = String(process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+const OPENROUTER_MODEL = String(process.env.OPENROUTER_MODEL || "openrouter/free").trim();
 const MAX_ACTIVE_AI_REQUESTS = 8;
 let activeAiRequests = 0;
 
@@ -61,7 +63,7 @@ app.use("/api", (req, res, next) => {
 });
 
 app.get("/api/status", (_req, res) => {
-  res.json({ online: true, name: "JARVIS", mode: "web-ai", voice: "browser", model: JARVIS_MODEL, aiConfigured: Boolean(process.env.GEMINI_API_KEY), bharatCodeConfigured: Boolean(process.env.BHARATCODE_API_KEY), activeAiRequests, maxActiveAiRequests: MAX_ACTIVE_AI_REQUESTS });
+  res.json({ online: true, name: "JARVIS", mode: "web-ai", voice: "browser", model: JARVIS_MODEL, aiConfigured: Boolean(process.env.GEMINI_API_KEY), geminiConfigured: Boolean(process.env.GEMINI_API_KEY), openRouterConfigured: Boolean(process.env.OPENROUTER_API_KEY), openRouterModel: OPENROUTER_MODEL, preferredProvider: process.env.OPENROUTER_API_KEY ? "openrouter" : (process.env.GEMINI_API_KEY ? "gemini" : "none"), bharatCodeConfigured: Boolean(process.env.BHARATCODE_API_KEY), activeAiRequests, maxActiveAiRequests: MAX_ACTIVE_AI_REQUESTS });
 });
 
 const BHARATCODE_BASE_URL = "https://bharatcode.ai/api/model/v1";
@@ -156,13 +158,42 @@ app.post("/api/command", async (req, res) => {
   if (!command) return res.status(400).json({ ok: false, reply: "Please enter a message." });
   if (command.length > 4000) return res.status(413).json({ ok: false, reply: "That message is too long. Please keep it under 4,000 characters." });
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return res.status(503).json({ ok: false, reply: "JARVIS AI is not configured yet. The backend owner must add GEMINI_API_KEY in the host's private environment settings." });
+  const openRouterKey = String(process.env.OPENROUTER_API_KEY || "").trim();
+  const geminiKey = String(process.env.GEMINI_API_KEY || "").trim();
+  if (!openRouterKey && !geminiKey) {
+    return res.status(503).json({
+      ok: false,
+      reply: "JARVIS AI is not configured. Add OPENROUTER_API_KEY for the free OpenRouter model router, or GEMINI_API_KEY as a fallback, in the backend's private environment settings."
+    });
+  }
 
   if (activeAiRequests >= MAX_ACTIVE_AI_REQUESTS) return res.status(503).json({ ok: false, reply: "JARVIS is at its AI request capacity. Please retry shortly." });
   activeAiRequests += 1;
   try {
-    const ai = new GoogleGenAI({ apiKey });
+    if (openRouterKey) {
+      try {
+        const reply = await requestOpenRouter({
+          command,
+          apiKey: openRouterKey,
+          model: OPENROUTER_MODEL
+        });
+        return res.json({ ok: true, reply, provider: "openrouter", model: OPENROUTER_MODEL });
+      } catch (error) {
+        console.error("[JARVIS OpenRouter] Request failed:", req.jarvisRequestId, error?.status || "unknown", error?.message || error);
+        if (!geminiKey) {
+          const status = error?.status === 429 ? 429 : (error?.status === 401 ? 503 : 502);
+          const reply = error?.status === 429
+            ? "The free AI service has reached its current request limit. Please wait and try again later."
+            : error?.status === 401
+              ? "The OpenRouter key was rejected. Check OPENROUTER_API_KEY in the backend's private environment settings."
+              : "The free AI service could not complete the request. Check the backend connection and OpenRouter account, then try again.";
+          return res.status(status).json({ ok: false, provider: "openrouter", reply, requestId: req.jarvisRequestId });
+        }
+        console.warn("[JARVIS AI] OpenRouter unavailable; falling back to Gemini.");
+      }
+    }
+
+    const ai = new GoogleGenAI({ apiKey: geminiKey });
     const response = await ai.models.generateContent({
       model: JARVIS_MODEL,
       contents: command,
@@ -172,10 +203,10 @@ app.post("/api/command", async (req, res) => {
         maxOutputTokens: 1800
       }
     });
-    return res.json({ ok: true, reply: response.text || "I couldn't generate a response. Please try again.", model: JARVIS_MODEL });
+    return res.json({ ok: true, reply: response.text || "I couldn't generate a response. Please try again.", provider: "gemini", model: JARVIS_MODEL });
   } catch (error) {
     console.error("[JARVIS AI] Request failed:", req.jarvisRequestId, error?.message || error);
-    return res.status(502).json({ ok: false, reply: "My configured Gemini core is temporarily unavailable. Please check backend key/model access and try again.", requestId: req.jarvisRequestId });
+    return res.status(502).json({ ok: false, reply: "The configured AI provider is temporarily unavailable. Check the provider key, account quota, and model access, then try again.", requestId: req.jarvisRequestId });
   } finally {
     activeAiRequests = Math.max(0, activeAiRequests - 1);
   }
