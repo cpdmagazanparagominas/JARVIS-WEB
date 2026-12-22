@@ -13,6 +13,8 @@ services:
         sync: false
       - key: JARVIS_ACCESS_PASSWORD
         sync: false
+      - key: GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON
+        sync: false
       - key: GEMINI_MODEL
         value: gemini-3.8-flash
       - key: GEMINI_FALLBACK_MODEL
