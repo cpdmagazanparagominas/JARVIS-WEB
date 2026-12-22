@@ -13,14 +13,15 @@ Esta branch prepara o JARVIS original para funcionar por um único endereço HTT
 
 Documentação oficial: https://render.com/docs/infrastructure-as-code
 
-## 2. Preencher as duas configurações privadas
+## 2. Preencher as configurações privadas
 
-O Blueprint solicita duas variáveis secretas:
+O Blueprint solicita três variáveis privadas. As duas primeiras são necessárias para entrar e conversar; a terceira habilita a voz avançada Algenib:
 
-- `GEMINI_API_KEY`: crie/consulte uma chave no Google AI Studio. Cole somente no campo privado do Render.
-- `JARVIS_ACCESS_PASSWORD`: crie uma senha exclusiva com pelo menos 16 caracteres. Guarde-a em um gerenciador de senhas. Não a coloque no GitHub nem envie pelo chat.
+- `GEMINI_API_KEY`: chave de API do Gemini para respostas de texto. Cole somente no campo privado do Render.
+- `JARVIS_ACCESS_PASSWORD`: senha exclusiva com pelo menos 16 caracteres. Guarde-a em um gerenciador de senhas. Não a coloque no GitHub nem envie pelo chat.
+- `GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON`: conteúdo JSON de uma conta de serviço do Google Cloud, com a Vertex AI API habilitada e a função Vertex AI User. É necessária para a voz Algenib premium; sem ela, o aplicativo usa a voz pt-BR disponível no navegador.
 
-Os valores não estão no código. O servidor recusa iniciar se a senha privada não tiver o tamanho mínimo.
+Os valores não estão no código. O servidor recusa iniciar se a senha privada não tiver o tamanho mínimo. A credencial do Google Cloud deve ser criada e configurada pelo titular ou administrador autorizado do projeto, com faturamento e alertas de uso revisados antes de habilitar TTS.
 
 O modelo padrão é `gemini-3.8-flash`, com alternativa `gemini-3.5-flash-lite` quando o primeiro modelo for informado como indisponível. Ambos podem ser sobrescritos no painel privado do Render se o acesso da chave exigir outro modelo compatível.
 
