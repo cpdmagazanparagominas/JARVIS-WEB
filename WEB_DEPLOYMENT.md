@@ -4,12 +4,11 @@ Esta branch prepara o JARVIS original para funcionar por um único endereço HTT
 
 ## 1. Criar o serviço hospedado
 
-1. Entre no Render e abra **New → Blueprint**.
-2. Conecte a conta GitHub que possui `cpdmagazanparagominas/JARVIS-WEB`.
-3. Selecione o repositório `cpdmagazanparagominas/JARVIS-WEB`.
-4. Selecione a branch `jarvis-ajustes-nuvem`.
-5. Use `render.yaml` como Blueprint Path.
-6. Revise o serviço `jarvis-nossa-ia` e inicie o deploy. Antes de iniciar o servidor, o Render executa `npm ci`, `npm test` e verificações de sintaxe; se algum teste falhar, a publicação é interrompida.
+1. Abra [Configurar o JARVIS no Render](https://dashboard.render.com/blueprint/new?repo=https%3A%2F%2Fgithub.com%2Fcpdmagazanparagominas%2FJARVIS-WEB%2Ftree%2Fjarvis-ajustes-nuvem).
+2. Conecte sua conta GitHub ao Render, caso seja solicitado, e autorize o acesso ao repositório `cpdmagazanparagominas/JARVIS-WEB`.
+3. Confira se a branch selecionada é `jarvis-ajustes-nuvem` e se o Blueprint Path é `render.yaml`.
+4. Revise o serviço `jarvis-nossa-ia`, preencha as duas variáveis privadas e inicie o deploy.
+5. Antes de iniciar o servidor, o Render executa `npm ci`, `npm test` e verificações de sintaxe; se algum teste falhar, a publicação é interrompida.
 
 Documentação oficial: https://render.com/docs/infrastructure-as-code
 
