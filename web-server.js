@@ -1,6 +1,6 @@
 import express from "express";
 import { GoogleGenAI } from "@google/genai";
-import { randomUUID, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomUUID, randomBytes, timingSafeEqual, createSign } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +28,62 @@ if (!JARVIS_ACCESS_PASSWORD || JARVIS_ACCESS_PASSWORD.length < 16) {
 }
 const MAX_ACTIVE_AI_REQUESTS = 8;
 let activeAiRequests = 0;
+
+let cachedGoogleCloudAccessToken = "";
+let googleCloudAccessTokenExpiresAt = 0;
+
+function parseGoogleServiceAccount() {
+  const raw = String(process.env.GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON || "").trim();
+  if (!raw) throw new Error("Google Cloud TTS service account is not configured.");
+  let account;
+  try { account = JSON.parse(raw); }
+  catch (_) { throw new Error("GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON is not valid JSON."); }
+  if (!account.client_email || !account.private_key || !account.project_id) {
+    throw new Error("Google Cloud service-account JSON is missing client_email, private_key, or project_id.");
+  }
+  return account;
+}
+
+async function getGoogleCloudAccessToken(account) {
+  if (cachedGoogleCloudAccessToken && Date.now() < googleCloudAccessTokenExpiresAt - 60000) {
+    return cachedGoogleCloudAccessToken;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const base64url = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const unsignedJwt = [
+    base64url({ alg: "RS256", typ: "JWT" }),
+    base64url({
+      iss: account.client_email,
+      scope: "https://www.googleapis.com/auth/cloud-platform",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: now,
+      exp: now + 3600
+    })
+  ].join(".");
+  const signer = createSign("RSA-SHA256");
+  signer.update(unsignedJwt);
+  signer.end();
+  const assertion = unsignedJwt + "." + signer.sign(account.private_key).toString("base64url");
+
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion
+    })
+  });
+  const tokenPayload = await tokenResponse.json().catch(() => ({}));
+  if (!tokenResponse.ok || !tokenPayload.access_token) {
+    const reason = String(tokenPayload?.error_description || tokenPayload?.error || "OAuth token request failed");
+    throw new Error("Google Cloud service account could not obtain an access token: " + reason.slice(0, 240));
+  }
+
+  cachedGoogleCloudAccessToken = tokenPayload.access_token;
+  googleCloudAccessTokenExpiresAt = Date.now() + Math.max(60, Number(tokenPayload.expires_in || 3600)) * 1000;
+  return cachedGoogleCloudAccessToken;
+}
 
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
@@ -321,8 +377,6 @@ app.post("/api/speech", async (req, res) => {
   if (!text) return res.status(400).json({ ok: false, message: "Não há texto para narrar." });
   if (text.length > 2500) return res.status(413).json({ ok: false, message: "A resposta é longa demais para uma única narração." });
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return res.status(503).json({ ok: false, message: "A chave Gemini não está configurada no servidor." });
   if (activeAiRequests >= MAX_ACTIVE_AI_REQUESTS) {
     return res.status(503).json({ ok: false, message: "O JARVIS está ocupado. Tente a narração novamente em instantes." });
   }
@@ -331,28 +385,37 @@ app.post("/api/speech", async (req, res) => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45000);
   try {
-    const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+    const serviceAccount = parseGoogleServiceAccount();
+    const projectId = String(process.env.GOOGLE_CLOUD_PROJECT_ID || serviceAccount.project_id).trim();
+    if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId)) {
+      throw new Error("GOOGLE_CLOUD_PROJECT_ID is not a valid Google Cloud project ID.");
+    }
+    const accessToken = await getGoogleCloudAccessToken(serviceAccount);
+    const endpoint = "https://aiplatform.googleapis.com/v1/projects/" +
+      encodeURIComponent(projectId) +
+      "/locations/global/publishers/google/models/gemini-3.8-flash-tts:generateContent";
+
+    const upstream = await fetch(endpoint, {
       method: "POST",
       headers: {
-        "x-goog-api-key": apiKey,
+        "Authorization": "Bearer " + accessToken,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        model: "gemini-3.8-flash-tts",
-        input: [{
-          type: "user_input",
-          content: [{
-            type: "text",
+        contents: [{
+          role: "user",
+          parts: [{
             text,
-            annotations: [{
-              type: "speech_metadata",
-              style: "Português brasileiro natural. Voz de assistente tecnológico elegante: calma, segura, precisa e acolhedora; dicção nítida, ritmo moderado, pausas breves e naturais, sem dramatização."
-            }]
+            speechMetadata: {
+              style: "Speak in natural Brazilian Portuguese (pt-BR). Use an original, mature, low-register assistant voice: calm, confident, precise and composed, with clear diction, measured pace and short natural pauses. Sound like a polished futuristic AI assistant; do not imitate any actor or existing character performance."
+            }
           }]
         }],
-        response_format: { type: "audio" },
-        generation_config: {
-          speech_config: [{ voice: "Algenib" }]
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: { voice: "Algenib" }
+          }
         }
       }),
       signal: controller.signal
@@ -361,26 +424,21 @@ app.post("/api/speech", async (req, res) => {
     const payload = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
       const providerMessage = String(payload?.error?.message || "");
-      console.error("[JARVIS TTS] Provider request failed:", req.jarvisRequestId, upstream.status, providerMessage.slice(0, 240));
+      console.error("[JARVIS TTS] Vertex AI request failed:", req.jarvisRequestId, upstream.status, providerMessage.slice(0, 240));
       const status = upstream.status === 429 ? 429 : (upstream.status === 401 || upstream.status === 403 ? 503 : 502);
       return res.status(status).json({
         ok: false,
         message: upstream.status === 429
           ? "O limite de uso da voz Gemini foi atingido. Tente novamente mais tarde."
-          : "A voz brasileira do JARVIS está indisponível no momento. Confira o acesso TTS da chave Gemini."
+          : upstream.status === 403
+            ? "A credencial do Google Cloud não tem acesso ao Vertex AI ou a API não está habilitada."
+            : "A voz brasileira do JARVIS está indisponível. Confira o projeto, a credencial e o acesso ao Gemini TTS."
       });
     }
 
-    const audioData = payload?.output_audio?.data ||
-      (Array.isArray(payload?.steps)
-        ? payload.steps
-            .filter(step => step?.type === "model_output")
-            .flatMap(step => Array.isArray(step?.content) ? step.content : [])
-            .filter(part => part?.type === "audio" && part?.data)
-            .map(part => part.data)
-            .at(-1)
-        : null);
-
+    const audioPart = (payload?.candidates?.[0]?.content?.parts || [])
+      .find(part => part?.inlineData?.data);
+    const audioData = audioPart?.inlineData?.data;
     if (!audioData || typeof audioData !== "string") {
       console.error("[JARVIS TTS] No audio data returned:", req.jarvisRequestId);
       return res.status(502).json({ ok: false, message: "O Gemini não retornou o áudio desta resposta." });
@@ -391,7 +449,7 @@ app.post("/api/speech", async (req, res) => {
       return res.status(502).json({ ok: false, message: "O áudio gerado está vazio ou excede o limite permitido." });
     }
 
-    res.setHeader("Content-Type", "audio/wav");
+    res.setHeader("Content-Type", audioPart?.inlineData?.mimeType || "audio/wav");
     res.setHeader("Content-Length", String(audio.length));
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -403,7 +461,7 @@ app.post("/api/speech", async (req, res) => {
       ok: false,
       message: timedOut
         ? "A voz brasileira demorou demais para responder. Tente novamente."
-        : "Não foi possível conectar ao serviço de voz Gemini."
+        : "A voz avançada do Google Cloud não está configurada ou não conseguiu responder."
     });
   } finally {
     clearTimeout(timeout);
