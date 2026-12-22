@@ -315,6 +315,102 @@ app.post("/api/command", async (req, res) => {
   }
 });
 
+
+app.post("/api/speech", async (req, res) => {
+  const text = String(req.body?.text || "").trim();
+  if (!text) return res.status(400).json({ ok: false, message: "Não há texto para narrar." });
+  if (text.length > 2500) return res.status(413).json({ ok: false, message: "A resposta é longa demais para uma única narração." });
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.status(503).json({ ok: false, message: "A chave Gemini não está configurada no servidor." });
+  if (activeAiRequests >= MAX_ACTIVE_AI_REQUESTS) {
+    return res.status(503).json({ ok: false, message: "O JARVIS está ocupado. Tente a narração novamente em instantes." });
+  }
+
+  activeAiRequests += 1;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45000);
+  try {
+    const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: {
+        "x-goog-api-key": apiKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: "gemini-3.8-flash-tts",
+        input: [{
+          type: "user_input",
+          content: [{
+            type: "text",
+            text,
+            annotations: [{
+              type: "speech_metadata",
+              style: "Português brasileiro natural. Voz de assistente tecnológico elegante: calma, segura, precisa e acolhedora; dicção nítida, ritmo moderado, pausas breves e naturais, sem dramatização."
+            }]
+          }]
+        }],
+        response_format: { type: "audio" },
+        generation_config: {
+          speech_config: [{ voice: "Algenib" }]
+        }
+      }),
+      signal: controller.signal
+    });
+
+    const payload = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      const providerMessage = String(payload?.error?.message || "");
+      console.error("[JARVIS TTS] Provider request failed:", req.jarvisRequestId, upstream.status, providerMessage.slice(0, 240));
+      const status = upstream.status === 429 ? 429 : (upstream.status === 401 || upstream.status === 403 ? 503 : 502);
+      return res.status(status).json({
+        ok: false,
+        message: upstream.status === 429
+          ? "O limite de uso da voz Gemini foi atingido. Tente novamente mais tarde."
+          : "A voz brasileira do JARVIS está indisponível no momento. Confira o acesso TTS da chave Gemini."
+      });
+    }
+
+    const audioData = payload?.output_audio?.data ||
+      (Array.isArray(payload?.steps)
+        ? payload.steps
+            .filter(step => step?.type === "model_output")
+            .flatMap(step => Array.isArray(step?.content) ? step.content : [])
+            .filter(part => part?.type === "audio" && part?.data)
+            .map(part => part.data)
+            .at(-1)
+        : null);
+
+    if (!audioData || typeof audioData !== "string") {
+      console.error("[JARVIS TTS] No audio data returned:", req.jarvisRequestId);
+      return res.status(502).json({ ok: false, message: "O Gemini não retornou o áudio desta resposta." });
+    }
+
+    const audio = Buffer.from(audioData, "base64");
+    if (!audio.length || audio.length > 15 * 1024 * 1024) {
+      return res.status(502).json({ ok: false, message: "O áudio gerado está vazio ou excede o limite permitido." });
+    }
+
+    res.setHeader("Content-Type", "audio/wav");
+    res.setHeader("Content-Length", String(audio.length));
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    return res.status(200).send(audio);
+  } catch (error) {
+    const timedOut = error?.name === "AbortError";
+    console.error("[JARVIS TTS] Request failed:", req.jarvisRequestId, error?.message || error);
+    return res.status(502).json({
+      ok: false,
+      message: timedOut
+        ? "A voz brasileira demorou demais para responder. Tente novamente."
+        : "Não foi possível conectar ao serviço de voz Gemini."
+    });
+  } finally {
+    clearTimeout(timeout);
+    activeAiRequests = Math.max(0, activeAiRequests - 1);
+  }
+});
+
 app.get("/api/timers", (_req, res) => {
   res.json({ ok: true, timers: [], note: "Web timers are not synchronized in this safe web backend yet." });
 });
