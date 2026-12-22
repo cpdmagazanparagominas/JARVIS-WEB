@@ -17,8 +17,8 @@ const ALLOWED_ORIGINS = new Set([
 ].filter(Boolean));
 const MAX_REQUESTS_PER_MINUTE = 20;
 const requestCounts = new Map();
-const JARVIS_MODEL = String(process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
-const JARVIS_FALLBACK_MODEL = String(process.env.GEMINI_FALLBACK_MODEL || "gemini-3.8-flash").trim();
+const JARVIS_MODEL = String(process.env.GEMINI_MODEL || "gemini-3.8-flash").trim();
+const JARVIS_FALLBACK_MODEL = String(process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite").trim();
 const JARVIS_ACCESS_PASSWORD = String(process.env.JARVIS_ACCESS_PASSWORD || "");
 const SESSION_COOKIE = "jarvis_session";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
