@@ -14,7 +14,7 @@ Sessions are kept in process memory. A service restart or redeploy invalidates e
 
 ### 2. Provider credentials
 
-`GEMINI_API_KEY` and `JARVIS_ACCESS_PASSWORD` are configured as private Render environment variables with `sync: false`. Neither value belongs in frontend JavaScript, a URL, a committed YAML file, screenshots, or Git history.
+`GEMINI_API_KEY`, `JARVIS_ACCESS_PASSWORD`, and `GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON` are configured as private Render environment variables with `sync: false`. Neither value belongs in frontend JavaScript, a URL, a committed YAML file, screenshots, or Git history.
 
 A repository code search of the current branch found no matches for common Gemini API-key and OpenRouter-key prefixes. This does not scan every commit in repository history or external logs. If a credential was ever committed or shared, rotate it with its provider.
 
@@ -27,6 +27,15 @@ The current rate limiter is process-local: it resets on restart and does not coo
 ### 4. CORS and origin handling
 
 The service checks browser Origin headers against the configured allowlist and the Render-provided external URL. Requests with no Origin header are still allowed through the CORS layer, so CORS is not authentication. The application session is the access control for API routes.
+
+
+### 5. Google Cloud TTS credentials
+
+The optional high-quality Brazilian voice uses Vertex AI Gemini 3.8 Flash TTS, not the Gemini Interactions API. It authenticates from the backend with a dedicated Google Cloud service-account JSON key and a short-lived OAuth access token. The JSON key is read only from the private `GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON` variable. It is never returned to the browser or included in repository files.
+
+The service account should receive only the `roles/aiplatform.user` role in the dedicated project, and the Vertex AI API and billing must be configured for that project. The Google Cloud key JSON is a powerful secret: rotate it if exposed, keep audit/usage alerts enabled, and do not store it in GitHub.
+
+The browser falls back to the locally available Portuguese voice if the optional Cloud TTS credentials are not configured or the provider is unavailable.
 
 ## Existing local-backend warning
 
