@@ -5,7 +5,7 @@ services:
     branch: jarvis-ajustes-nuvem
     autoDeploy: true
     plan: free
-    buildCommand: npm install
+    buildCommand: npm ci && npm test && node --check web-server.js && node --check docs/jarvis-web.js
     startCommand: node web-server.js
     healthCheckPath: /api/status
     envVars:
